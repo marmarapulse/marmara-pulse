@@ -19,11 +19,24 @@ test('main browser application inline JavaScript parses without syntax errors', 
 });
 
 
-test('verified Marmara reference station inventory is present and clearly marked non-live', () => {
+test('dashboard does not present an unverified static station inventory as operational data', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  for (const code of ['ADVT','YLV','YLVH','YKBL','BOZB','BUAD','KRTK','SIVR','TESV','TUZL','SIVA','3429','5906','3428','3415','5917','IZN']) {
-    assert.match(html, new RegExp(`code:'${code}'`), `missing station ${code}`);
+  assert.doesNotMatch(html, /referenceInventory|referenceStations|recordType:'reference'/);
+  assert.match(html, /Yalnızca gerçek dalga paketi alınmış istasyonlar listelenir/);
+  assert.match(html, /id="stationRows"/);
+});
+
+test('catalog exposes time-window, magnitude, source and sorting controls', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  for (const id of ['catalogHours','magnitudeFilter','catalogSource','catalogSort']) {
+    assert.match(html, new RegExp('id="' + id + '"'));
   }
-  assert.match(html, /Bunlar canlı akış kaydı değildir/);
-  assert.match(html, /recordType:'reference'/);
+  assert.match(html, /\/catalog\?hours=/);
+});
+
+test('P-phase candidate diagnostics are visible and explicitly experimental', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /phaseAnalysisPanel/);
+  assert.match(html, /P-fazı ilk varış ve olay adayı/);
+  assert.match(html, /uzman doğrulaması/);
 });
