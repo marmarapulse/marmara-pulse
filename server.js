@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
-const { StationEngine } = require('./station-core');
+const { StationEngine, isMarmaraStation, IZNIK_FOCUS, haversineKm } = require('./station-core');
 const { assessEarlyWarningReadiness } = require('./early-warning-readiness');
 const { validateSupportedResponse, normalizePhysicalUnit, responseToAcceleration } = require('./station-calibration');
 const { buildEvalrespUrl, parseEvalrespComplex, deconvolvePackedSpectrum } = require('./evalresp-client');
@@ -69,8 +69,8 @@ const AVAILABILITY_PROVIDERS = [
 ];
 // KOERI EIDA'nın kalıcı ağları KO/IJ/TL; geçici arşiv ağı 6G_2013'tür.
 const KOERI_ALLOWED_NETWORKS = new Set(['KO', 'IJ', 'TL', '6G_2013', 'TU']); // TU: AFAD Turkish National Seismic Network (provider availability varies)
-// Türkiye sorgu sınırları; Marmara filtresi istemci tarafındaki bölge sekmesinde uygulanır.
-const TURKEY = { minLat: 35.5, maxLat: 42.5, minLon: 25.5, maxLon: 45.0 };
+// İstasyon dalga verisi yalnızca station-core içindeki Marmara poligonundan kabul edilir.
+const MARMARA = { minLat: 39.2, maxLat: 42.2, minLon: 25.3, maxLon: 31.0 };
 
 const quakeStore = new QuakeStore(); // kaynaklar arası birleştirme, revizyon ve 24 saat budama
 const clients = new Set();
@@ -333,8 +333,8 @@ function fetchKandilliResponse(q) {
 
 async function fetchStationInventory() {
   const params = new URLSearchParams({
-    network: '*', minlatitude: String(TURKEY.minLat), maxlatitude: String(TURKEY.maxLat),
-    minlongitude: String(TURKEY.minLon), maxlongitude: String(TURKEY.maxLon),
+    network: '*', minlatitude: String(MARMARA.minLat), maxlatitude: String(MARMARA.maxLat),
+    minlongitude: String(MARMARA.minLon), maxlongitude: String(MARMARA.maxLon),
     level: 'station', format: 'text', includerestricted: 'false', nodata: '404'
   });
   const errors=[];
@@ -342,8 +342,9 @@ async function fetchStationInventory() {
     try {
       const result=await fetchFdsnFromProviders('station',params,[provider],{timeoutMs:12000,accept:'text/plain'});
       const rows=result.data.split(/\r?\n/).filter(line=>line.trim()&&!line.trim().startsWith('#'));
-      if (!rows.length) throw new Error('Türkiye sınırları içinde açık istasyon metaverisi satırı dönmedi.');
-      return result;
+      const marmaraRows=rows.filter(line=>{const p=line.split('|').map(x=>x.trim());return p.length>=4&&isMarmaraStation(Number(p[2]),Number(p[3]));});
+      if (!marmaraRows.length) throw new Error('Marmara poligonu içinde açık istasyon metaverisi satırı dönmedi.');
+      return {...result,data:marmaraRows.join('\n')};
     } catch(error) { errors.push(`${provider.name}: ${error.message}`); }
   }
   throw Object.assign(new Error(`Türkiye istasyon envanteri hiçbir FDSN sağlayıcısından alınamadı. ${errors.join(' | ')}`),{status:502,details:errors});
@@ -369,7 +370,7 @@ async function fetchStationChannels(network, station) {
         if (p.length < 17 || p[0] !== network || p[1] !== station) continue;
         const code = p[3], sampleRate = Number(p[14]), lat = Number(p[4]), lon = Number(p[5]);
         if (!/^[A-Z0-9]{3}$/.test(code) || !Number.isFinite(sampleRate) || sampleRate < 20 || sampleRate > 500) continue;
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        if (!isMarmaraStation(lat,lon)) continue;
         const startMs = Date.parse(p[15] || '1900-01-01T00:00:00Z');
         const endMs = p[16] ? Date.parse(p[16]) : Infinity, nowMs = Date.now();
         if ((Number.isFinite(startMs) && startMs > nowMs) || (Number.isFinite(endMs) && endMs < nowMs)) continue;
@@ -642,7 +643,7 @@ const server = http.createServer((req, res) => {
       const ok = waveform.ok || stationMetadata.ok;
       json(res, ok ? 200 : 502, {
         ok, readyForCalibration: waveform.ok && stationMetadata.ok,
-        provider: 'KOERI / EIDA / EarthScope', waveformMode: 'delayed-fdsn-archive-polling', liveStream: false,
+        provider: 'KOERI / EIDA / EarthScope', waveformMode: 'Marmara-only delayed-fdsn-archive-polling', liveStream: false, iznikFocus: IZNIK_FOCUS,
         services: { miniSEED: waveform, stationXML: stationMetadata },
         note: 'Bu kontrol servis uçlarının erişimini ölçer; belirli bir istasyonda veri bulunduğunu veya kalibrasyonun başarılı olduğunu kanıtlamaz.'
       });
@@ -690,7 +691,7 @@ const server = http.createServer((req, res) => {
       seedLink,
       providers: [...new Set([...recent.flatMap(x => [x.waveformProvider, x.stationXMLProvider]).filter(Boolean), ...(seedRecent ? ['EarthScope SeedLink WSS'] : [])])],
       lastErrors: [...feeds.filter(x => x.lastError).slice(0, 5).map(x => ({ station: x.station, error: x.lastError })), ...(seedLinkState.lastError ? [{ station: 'SeedLink upstream', error: seedLinkState.lastError }] : [])],
-      note: seedRecent ? 'Son 30 saniyede SeedLink üzerinden gerçek miniSEED paketi alındı ve StationXML yanıtı uygulanarak işlendi.'
+      note: seedRecent ? 'Yalnızca Marmara poligonu içindeki gerçek SeedLink istasyonları işlenir. Son 30 saniyede miniSEED paketi alındı ve StationXML yanıtı uygulandı.'
         : recent.length ? 'Gerçek ve kalibre edilmiş FDSN arşiv verisi alındı; SeedLink akışı henüz doğrulanmadı.'
           : 'Sağlayıcıdan doğrulanmış gerçek dalga paketi henüz alınmadı. WebSocket istemcisinin bağlı olması tek başına veri kanıtı değildir.'
     });
@@ -1052,7 +1053,6 @@ function startSeedLinkBackground() {
       const station = network ? packet.stationId.slice(network.length + 1) : '';
       if (!network || !station) return;
       const stationKey = `${network}.${station}`;
-      if (!seedLinkState.stations.includes(stationKey)) seedLinkState.stations.push(stationKey);
       if (packet.format !== '2' && packet.format !== '3') return;
       (async () => {
         try {
@@ -1181,6 +1181,7 @@ async function flushSeedLinkBuffers() {
           };
           const result = stationEngine.ingest(frame, Date.now(), { source: 'seedlink' });
           if (result.error) throw new Error(result.error);
+          if (!seedLinkState.stations.includes(stationKey)) seedLinkState.stations.push(stationKey);
           const packet = { ...frame, unit: 'g', source: 'seedlink', delayed: result.delayed === true, dataAgeMs: result.dataAgeMs ?? Math.max(0, Date.now() - result.packet.endTime), samples: result.packet.samplesG };
           const payload = JSON.stringify(packet);
           for (const client of stationWss.clients) {
