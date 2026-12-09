@@ -105,12 +105,18 @@ class StationEngine {
     state.calibrated = true;
     state.lastAt = now;
     state.buffer.push(...samplesG);
+    state.sampleTimes = state.sampleTimes || [];
+    for (let i = 0; i < samplesG.length; i++) state.sampleTimes.push(timestamp + i * 1000 / sampleRate);
     const staN = Math.max(1, Math.ceil(sampleRate * this.staSeconds));
     const ltaN = Math.max(staN * 3, Math.ceil(sampleRate * this.ltaSeconds));
     // Keep the short window plus a full, preceding long-term noise window.
     // The STA samples must not also be included in LTA, or the ratio is suppressed.
     const keep = Math.max(1, staN + ltaN);
-    if (state.buffer.length > keep) state.buffer.splice(0, state.buffer.length - keep);
+    if (state.buffer.length > keep) {
+      const remove = state.buffer.length - keep;
+      state.buffer.splice(0, remove);
+      state.sampleTimes.splice(0, remove);
+    }
     const staValues = state.buffer.slice(-staN);
     const ltaValues = state.buffer.slice(-staN - ltaN, -staN);
     const pgaG = staValues.length ? Math.max(...staValues.map(Math.abs)) : 0;
@@ -123,7 +129,22 @@ class StationEngine {
     let trigger = null;
     if (state.buffer.length >= staN + ltaN && ratio >= this.ratioThreshold && pgaG >= this.pgaThresholdG && now - state.lastTriggerAt >= 6000) {
       state.lastTriggerAt = now;
-      trigger = { stationId, lat: state.station.lat, lon: state.station.lon, time: now, staLta: ratio, pgaG };
+      // Vertical-component P-onset candidate: first sustained excursion above the
+      // local noise floor inside the STA window. This is a research pick, not a
+      // seismologist-validated phase label.
+      const onsetThreshold = Math.max(0.0025, lta * 3);
+      let onsetOffset = -1;
+      for (let i = 0; i < staValues.length - 1; i++) {
+        if (Math.abs(staValues[i]) >= onsetThreshold && Math.abs(staValues[i + 1]) >= onsetThreshold) { onsetOffset = i; break; }
+      }
+      const staStart = state.sampleTimes.length - staN;
+      const pPick = onsetOffset >= 0 ? {
+        stationId, lat: state.station.lat, lon: state.station.lon,
+        time: state.sampleTimes[staStart + onsetOffset],
+        staLta: ratio, pgaG, method: 'vertical-Z STA/LTA onset'
+      } : null;
+      if (pPick) state.lastPPick = pPick;
+      trigger = { stationId, lat: state.station.lat, lon: state.station.lon, time: now, staLta: ratio, pgaG, pPick };
       this.triggers = this.triggers.filter(x => now - x.time <= this.windowMs);
       this.triggers = this.triggers.filter(x => x.stationId !== stationId);
       this.triggers.push(trigger);
@@ -134,10 +155,19 @@ class StationEngine {
       const eventId = cluster.map(x => x.stationId).sort().join('|');
       const lastPublished = this.candidateKeys.get(eventId) || 0;
       if (now - lastPublished >= 30000) {
-        candidate = { type: 'station_candidate', validated: true, pPhaseDetected: false,
-          algorithmVersion: 'MARMARA-STA-LTA-0.2', eventId, stationCount: cluster.length,
-          stationIds: cluster.map(x => x.stationId), time: now,
-          message: 'Çoklu istasyon STA/LTA tetik adayı; P-fazı ve erken uyarı doğrulaması değildir.' };
+        const phasePicks = cluster.map(x => x.pPick).filter(Boolean);
+        const location = locatePPhase(phasePicks);
+        candidate = { type: 'station_candidate', validated: true,
+          pPhaseDetected: phasePicks.length >= this.quorum,
+          pPhaseValidated: false,
+          phasePickMethod: 'vertical-Z STA/LTA onset + multi-station travel-time fit',
+          algorithmVersion: 'MARMARA-P-PICK-0.1',
+          eventId, stationCount: cluster.length, pPhaseStationCount: phasePicks.length,
+          stationIds: cluster.map(x => x.stationId), phasePicks, location, time: now,
+          message: phasePicks.length >= this.quorum
+            ? 'Çoklu istasyonda P-fazı ilk-varış adayı bulundu. Faz etiketi ve konum uzman/saha doğrulaması bekliyor.'
+            : 'Çoklu istasyon STA/LTA tetik adayı; yeterli P-varış adayı henüz yok.' };
+        this.latestCandidate = candidate;
         this.candidateKeys.set(eventId, now);
       }
     }
@@ -156,10 +186,27 @@ class StationEngine {
   }
 }
 
+function locatePPhase(picks) {
+  const valid = picks.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.time));
+  if (valid.length < 4) return null;
+  const velocityKmS = 6.0;
+  let best = null;
+  for (let lat = 39.5; lat <= 42.2; lat += 0.05) {
+    for (let lon = 25.5; lon <= 32.0; lon += 0.05) {
+      const origins = valid.map(p => p.time - haversineKm(lat, lon, p.lat, p.lon) / velocityKmS * 1000).sort((a,b)=>a-b);
+      const originTime = origins[Math.floor(origins.length / 2)];
+      const residuals = valid.map(p => (p.time - originTime) / 1000 - haversineKm(lat, lon, p.lat, p.lon) / velocityKmS);
+      const rmsResidualSec = Math.sqrt(residuals.reduce((sum,x)=>sum+x*x,0) / residuals.length);
+      if (!best || rmsResidualSec < best.rmsResidualSec) best = { lat, lon, originTime, velocityKmS, rmsResidualSec, stationCount: valid.length };
+    }
+  }
+  return best && best.rmsResidualSec <= 1.5 ? best : null;
+}
+
 function haversineKm(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180, dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-module.exports = { validateWaveform, StationEngine, haversineKm, MAX_AGE_MS, LIVE_ANALYSIS_MAX_AGE_MS };
+module.exports = { validateWaveform, StationEngine, haversineKm, locatePPhase, MAX_AGE_MS, LIVE_ANALYSIS_MAX_AGE_MS };
