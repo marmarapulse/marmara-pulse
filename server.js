@@ -658,7 +658,7 @@ const server = http.createServer((req, res) => {
       archiveFeeds: [...kandilliPolls.values()],
       latestCandidate: stationEngine.latestCandidate || null
     });
-    return json(res, 200, { ok: true, ...readiness });
+    return json(res, 200, { ok: true, ...readiness, candidate: stationEngine.latestCandidate || null });
   }
   if (req.method === 'GET' && req.url === '/station-health') {
     const now = Date.now();
