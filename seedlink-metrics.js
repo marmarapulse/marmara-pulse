@@ -2,6 +2,14 @@
 
 const MAX_STATIONS = 100;
 
+function latencyClass(ageMs) {
+  if (!Number.isFinite(ageMs) || ageMs < 0) return 'invalid';
+  if (ageMs < 5000) return 'excellent';
+  if (ageMs < 10000) return 'good';
+  if (ageMs < 30000) return 'delayed';
+  return 'very-delayed';
+}
+
 class SeedLinkMetrics {
   constructor(options = {}) {
     this.maxStations = Number.isInteger(options.maxStations) && options.maxStations > 0
@@ -44,7 +52,8 @@ class SeedLinkMetrics {
     const stations = [...this.stations.values()].map(metric => ({
       ...metric,
       endToEndAgeMs: now - metric.sampleEndAt,
-      underFiveSeconds: now >= metric.sampleEndAt && now - metric.sampleEndAt < 5000
+      underFiveSeconds: now >= metric.sampleEndAt && now - metric.sampleEndAt < 5000,
+      latencyClass: latencyClass(now - metric.sampleEndAt)
     }));
     return {
       totalMeasurements: this.totalMeasurements,
@@ -55,4 +64,4 @@ class SeedLinkMetrics {
   }
 }
 
-module.exports = { SeedLinkMetrics };
+module.exports = { SeedLinkMetrics, latencyClass };

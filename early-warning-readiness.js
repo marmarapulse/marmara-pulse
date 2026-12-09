@@ -1,7 +1,7 @@
 'use strict';
 
-const LIVE_DATA_MAX_AGE_MS = 5000;
-const STATION_FRESH_MS = 5000;
+const LIVE_DATA_MAX_AGE_MS = 15000; // 5 sn performans hedefidir; canlılık penceresi değildir.
+const STATION_FRESH_MS = 15000;
 const REQUIRED_STATIONS = 4;
 
 function assessEarlyWarningReadiness({
@@ -95,7 +95,7 @@ function assessEarlyWarningReadiness({
     readyForOperationalWarning: false,
     warningEnabled: false,
     blockingReason: !seedLinkFresh
-      ? 'Düşük gecikmeli SeedLink verisi doğrulanmadı.'
+      ? 'Güncel SeedLink verisi doğrulanmadı (15 saniyelik canlılık penceresi).'
       : freshSeedStations.length < requiredStations
         ? `En az ${requiredStations} güncel SeedLink istasyonu gerekli; şu an ${freshSeedStations.length}.`
         : 'P-fazı seçimi ve olay konumu bilimsel olarak doğrulanmadığı için uyarı kilidi açık kalır.'

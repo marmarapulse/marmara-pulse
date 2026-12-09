@@ -1162,7 +1162,7 @@ async function flushSeedLinkBuffers() {
           };
           const result = stationEngine.ingest(frame, Date.now(), { source: 'seedlink' });
           if (result.error) throw new Error(result.error);
-          const packet = { ...frame, unit: 'g', source: 'seedlink', samples: result.packet.samplesG };
+          const packet = { ...frame, unit: 'g', source: 'seedlink', delayed: result.delayed === true, dataAgeMs: result.dataAgeMs ?? Math.max(0, Date.now() - result.packet.endTime), samples: result.packet.samplesG };
           const payload = JSON.stringify(packet);
           for (const client of stationWss.clients) {
             if (client.readyState === WebSocket.OPEN) {
