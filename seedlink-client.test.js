@@ -27,7 +27,7 @@ test('handshake requests vertical channels on one upstream session', () => {
   assert.equal(commands[0], 'HELLO');
   assert.ok(commands.includes('STATION KO_*'));
   assert.ok(commands.includes('STATION 6G_2013_*'));
-  assert.ok(commands.includes('SELECT *_*_*_Z:native'));
+  assert.ok(commands.includes('SELECT *_*_*_*_*_Z:native'));
   assert.equal(commands.at(-1), 'END');
   assert.equal(commands.filter(command => command === 'DATA').length, 5);
   assert.equal(commands.filter(command => command === 'END').length, 1);
