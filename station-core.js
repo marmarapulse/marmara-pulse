@@ -8,6 +8,19 @@ const LIVE_ANALYSIS_MAX_AGE_MS = 15000; // 15 sn üzeri SeedLink paketleri STA/L
 const MAX_FUTURE_MS = 5000;
 const MAX_SAMPLE_GAP_MS = 2000;
 const ALLOWED_UNITS = new Set(['g', 'm/s2', 'm/s^2', 'gal', 'cm/s2']);
+// Marmara çalışma poligonu: yalnızca bu alan içindeki doğrulanmış istasyonlar işlenir.
+const MARMARA_POLYGON = [[25.5,40.0],[25.5,42.1],[27.0,42.1],[28.2,42.0],[29.4,41.8],[30.5,41.4],[30.8,40.8],[30.5,40.2],[29.8,39.5],[28.8,39.3],[27.4,39.4],[26.2,39.6]];
+const IZNIK_FOCUS = { lat: 40.43, lon: 29.72, radiusKm: 30 };
+function isMarmaraStation(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  let inside = false;
+  for (let i=0,j=MARMARA_POLYGON.length-1;i<MARMARA_POLYGON.length;j=i++) {
+    const [xi,yi]=MARMARA_POLYGON[i], [xj,yj]=MARMARA_POLYGON[j];
+    const crosses=((yi>lat)!==(yj>lat)) && (lon < (xj-xi)*(lat-yi)/(yj-yi)+xi);
+    if(crosses) inside=!inside;
+  }
+  return inside;
+}
 
 function validateWaveform(frame, now = Date.now(), previous = null, options = {}) {
   if (!frame || typeof frame !== 'object' || Array.isArray(frame)) return 'JSON nesnesi bekleniyor.';
@@ -18,7 +31,8 @@ function validateWaveform(frame, now = Date.now(), previous = null, options = {}
   const lat = Number(st.lat), lon = Number(st.lon);
   if (!network || !code || network.length > 8 || code.length > 16) return 'Geçerli station.network ve station.code gerekli.';
   if (!Number.isFinite(lat) || lat < 35 || lat > 43) return 'İstasyon enlemi Marmara/Türkiye çalışma sınırları dışında veya geçersiz.';
-  if (!Number.isFinite(lon) || lon < 24 || lon > 46) return 'İstasyon boylamı Marmara çalışma sınırları dışında veya geçersiz.';
+  if (!Number.isFinite(lon) || lon < 24 || lon > 46) return 'İstasyon boylamı geçersiz.';
+  if (!isMarmaraStation(lat, lon)) return 'Marmara çalışma poligonu dışındaki istasyonlardan veri kabul edilmez.';
   if (!Array.isArray(frame.samples) || frame.samples.length < 20 || frame.samples.length > MAX_SAMPLES) return `samples 20-${MAX_SAMPLES} arası örnek içermeli.`;
   if (!frame.samples.every(x => typeof x === 'number' && Number.isFinite(x))) return 'samples yalnızca sonlu JSON sayıları içermeli.';
   const fs = Number(frame.sampleRate);
@@ -44,7 +58,7 @@ function validateWaveform(frame, now = Date.now(), previous = null, options = {}
   const factor = unit === 'g' ? 1 : unit === 'm/s2' || unit === 'm/s^2' ? 1 / 9.80665 : 1 / 980.665;
   const samplesG = frame.samples.map(v => v * factor);
   if (samplesG.some(v => Math.abs(v) > MAX_ABS_G)) return 'Fiziksel aralık kontrolü başarısız (20 g üstü).';
-  return { stationId: `${network}.${code}`, station: { network, code, lat, lon, name: String(st.name || '').slice(0, 100) }, timestamp, endTime, sampleRate: fs, samplesG };
+  return { stationId: `${network}.${code}`, station: { network, code, lat, lon, name: String(st.name || '').slice(0, 100), region: 'Marmara', iznikPriority: haversineKm(lat, lon, IZNIK_FOCUS.lat, IZNIK_FOCUS.lon) <= IZNIK_FOCUS.radiusKm }, timestamp, endTime, sampleRate: fs, samplesG };
 }
 
 function rms(values) {
@@ -209,4 +223,4 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-module.exports = { validateWaveform, StationEngine, haversineKm, locatePPhase, MAX_AGE_MS, LIVE_ANALYSIS_MAX_AGE_MS };
+module.exports = { validateWaveform, StationEngine, haversineKm, locatePPhase, isMarmaraStation, IZNIK_FOCUS, MAX_AGE_MS, LIVE_ANALYSIS_MAX_AGE_MS };
