@@ -1,6 +1,6 @@
 // MARMARA PULSE — çevrimdışı uygulama kabuğu ve bildirim tıklama/aksiyonları.
-const CACHE_NAME = 'marmara-pulse-shell-v2.2.4';
-const SHELL_URLS = ['/', '/manifest.json', '/icon-192.png', '/icon-512.png'];
+const CACHE_NAME = 'marmara-pulse-shell-v2.3.0';
+const SHELL_URLS = ['/', '/laboratory.html', '/sensor.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

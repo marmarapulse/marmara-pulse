@@ -27,7 +27,7 @@ function parseSeedLinkPacket(input) {
   };
 }
 
-const SEEDLINK_USER_AGENT = 'marmara-pulse/2.2.3';
+const SEEDLINK_USER_AGENT = 'marmara-pulse/2.3.0';
 
 // Ağ başına komut grupları: bir ağ sunucu tarafından reddedilirse yalnızca o grup atlanır,
 // bağlantının geri kalanı (diğer ağlar) kullanılabilir kalır.
@@ -37,7 +37,7 @@ function seedLinkHandshakePlan(networks = ['KO', 'IJ', 'TL']) {
   for (const network of networks) {
     if (!/^[A-Z0-9_]{1,12}$/.test(network)) continue;
     // DATA, en son seçilen istasyon için başlangıç sırasını belirler; END aktarımı başlatır.
-    groups.push({ network, commands: [`STATION ${network}_*`, 'SELECT *_*_*_Z:native', 'DATA'] });
+    groups.push({ network, commands: [`STATION ${network}_*`, 'SELECT *_*_*_*_*_Z:native', 'DATA'] });
   }
   return { header, groups };
 }
