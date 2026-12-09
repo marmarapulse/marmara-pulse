@@ -655,7 +655,8 @@ const server = http.createServer((req, res) => {
       now: Date.now(),
       seedLink: seedLinkState,
       stationStates: stationEngine.states,
-      archiveFeeds: [...kandilliPolls.values()]
+      archiveFeeds: [...kandilliPolls.values()],
+      latestCandidate: stationEngine.latestCandidate || null
     });
     return json(res, 200, { ok: true, ...readiness });
   }
