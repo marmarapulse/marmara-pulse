@@ -1,0 +1,90 @@
+MARMARA PULSE 2.2.3 — KURTARMA / GECİKME TEŞHİSİ
+------------------------------------------------
+- SeedLink taşıma soketi, protokol el sıkışması ve veri aboneliği ayrı raporlanır.
+- /station-health gerçek son örnek zamanını, upstream gecikmesini, sunucu işleme süresini, ölçüm sayısını ve istasyon bazlı 5 saniye durumunu verir.
+- Gelecek zaman damgaları sıfıra kırpılmaz; canlılık ve 5 saniye hedefi için geçerli sayılmaz.
+- FDSN arşiv kuyruğu gecikmeli kaynaktır; SeedLink canlı ölçüm sayacına eklenmez.
+- P-fazı doğrulaması ve halka açık otomatik erken uyarı etkin değildir.
+- Bu ZIP, 08.12.2026 07:04 UTC tarihli 2.2.2 yedeği üzerine hazırlanmıştır. Render'da daha sonra dağıtılmış commitlerin tümü bu yedekte bulunmayabilir; RECOVERY_NOTES_TR.md dosyasını okuyun.
+
+MARMARA PULSE 2.1.0 — KURULUM
+
+ÖNEMLİ
+Bu paket, GitHub'daki yuceberat11-pixel/marmara-pulse deposunun main dalındaki 2.0.4 tam paketine sadık kalınarak hazırlanmış ek güncellemedir. Önce mevcut dosyaların yedeğini alın. ZIP'i açın ve içindeki dosyaları deponun ana klasörüne yükleyin; alt klasöre koymayın.
+
+PAKETTEKİ DOSYALAR
+- index.html: uygulama arayüzü
+- server.js: web sunucusu, AFAD/EMSC katalog akışı ve istasyon servisleri
+- station-core.js: istasyon örnek doğrulama ve deneysel tetik motoru
+- station-calibration.js: desteklenen StationXML yanıtları için kalibrasyon kontrolü
+- station-core.test.js: istasyon motoru otomatik testleri
+- seedlink-client.js: SeedLink v4 paket çözümleyicisi ve bağlantı el sıkışması
+- seedlink-client.test.js: SeedLink protokol testleri
+- sw.js: PWA servis çalışanı
+- package.json: Node.js bağımlılıkları ve komutlar
+- README.md: teknik açıklamalar ve veri sınırları
+- .env.example: gizli ayarlar için boş örnek şablon
+
+GITHUB'A YÜKLEME
+1. ZIP'i açın.
+2. GitHub'da yuceberat11-pixel/marmara-pulse deposunun main dalını açın.
+3. Dosyaları kök dizine yükleyin. Aynı adlı dosyalar güncellenecek.
+4. Yalnızca .env.example dosyasını yükleyin. Gerçek .env dosyasını, tokenları veya şifreleri GitHub'a ASLA yüklemeyin.
+5. GitHub commit oluşturduktan sonra Render otomatik dağıtımı başlatabilir.
+6. Render dağıtımı tamamlanınca /health ve /kandilli/health uçlarını kontrol edin.
+
+TEST
+Node.js 18 veya üstü gerekir:
+  npm install
+  npm test
+  npm start
+
+GÜVENLİK VE BİLİMSEL SINIRLAR
+- İstasyon arşiv kuyruğu SeedLink değildir; gecikmeli FDSN arşiv sorgulamasıdır.
+- İstasyon envanterinin görünmesi, canlı dalga verisinin geldiği anlamına gelmez.
+- StationXML kalibrasyonu yalnızca desteklenen yanıt türlerinde yapılır; desteklenmeyen yanıt reddedilir.
+- Çoklu istasyon tetikleri deneysel araştırma adaylarıdır; P-dalgası doğrulaması veya halka açık erken uyarı değildir.
+- Arka planda push bildirimleri bu pakette etkin değildir. Yakın deprem bildirimleri uygulama sayfası açıkken çalışır.
+- Zemin Vs30 değerleri topoğrafik/açık veri tahminidir. Elle girilen profil doğrulanmış ölçüm sayılmaz.
+- Bu uygulama deprem tahmini yapmaz ve bina güvenliği hakkında mühendislik kararı vermez.
+
+
+2.0.3 GÜNCELLEMESİ
+- Canlı deprem haritası artık Türkiye geneli açılır. Marmara filtresi ekrandan seçilebilir.
+- İnternet kesilirse uygulama kabuğu daha önce önbelleğe alınmışsa açılabilir. Çevrimdışı durumda yeni deprem verisi alınmaz; ekranda eski kayıtlar kalabilir.
+- Canlı deprem kataloğu, istasyon dalga verisi ve arşiv servisleri çevrimdışı önbellekten üretilmez.
+
+
+2.0.4 İSTASYON GÜNCELLEMESİ
+- İstasyon Ağı açıldığında Türkiye'deki açık FDSN istasyon envanteri otomatik sorgulanır.
+- Marmara çevresindeki Kandilli istasyonları önceliklendirilir; etkin dikey kanal/örnekleme hızı doğrulanır ve en fazla üç istasyonun arşiv kuyruğu otomatik başlatılmaya çalışılır.
+- KO/IJ/TL/6G_2013 Kandilli ağlarına ek olarak, açık FDSN sağlayıcısında veri varsa AFAD ulusal TU ağı da denenir.
+- Arşiv sorgusu 20 saniyede bir son 5 dakikayı kontrol eder. Veri gecikmesi ekranda gösterilir. Bu SeedLink değildir ve sağlayıcı erişimi/veri yayını garanti edilmez.
+- İstasyon haritasındaki yeşil durum, yakın zamanda veri paketinin alındığını belirtir; örnek zamanının canlı olduğu anlamına gelmez. Örnek gecikmesi ayrıca gösterilir.
+
+
+MARMARA PULSE 2.1.0 — SUNUCU TARAFINDA SEEDLINK
+------------------------------------------------
+- Sunucu başlarken EarthScope SeedLink v4 WSS bağlantısını otomatik başlatmayı dener.
+- KO/IJ/TL ağlarının dikey kanalları istenir; bağlantı koparsa yeniden bağlanılır.
+- Gerçek miniSEED paketleri StationXML alet yanıtıyla kalibre edilmeden istasyon tetik motoruna alınmaz.
+- İstasyon ekranı açılınca tarayıcı veri relay'ine otomatik bağlanır.
+- /station-health uç noktası gerçek veri zamanını, SeedLink paket sayısını ve kalibre edilen paket sayısını gösterir.
+- Bu ortamda dış SeedLink sunucusuna canlı erişim doğrulanamadı. Dağıtımdan sonra /station-health içinde calibratedPackets artmadan canlı istasyon verisi geldiği kabul edilmemelidir.
+- Android tarayıcısında sekme kapalıyken sürekli JavaScript çalışması garanti edilemez; veri akışı Node sunucusuna taşınmıştır. Render ücretsiz hizmeti uykuya geçerse akış da durur. Kesintisiz 7/24 çalışma için sürekli açık sunucu/worker gerekir.
+
+
+2.2.1 GÜNCELLEMESİ
+- GOOGLE_CLIENT_ID artık index.html içine yazılmaz; Render > Environment bölümüne eklenir. Google Cloud Console'da "Yetkili JavaScript kaynakları" listesine sitenizin tam adresini ekleyin.
+- npm start artık testleri çalıştırmaz (testler GitHub Actions'ta çalışır). Yerelde: npm test
+- Yeni dosyalar kullanımda: catalog-store.js, async-cache.js, fdsn-fetch.js. Hepsini depo köküne yükleyin.
+- .env.example şablonu pakettedir; gerçek .env dosyasını GitHub'a yüklemeyin.
+- Dağıtımdan sonra kontrol: /health, /sources (emscRealtime.connected), /station-health, /early-warning-health.
+
+
+2.2.1 İSTASYON ENVANTERİ GÜNCELLEMESİ
+- KOERI, GONAF/GEOFON, AFAD ivmeölçerleri ve IZN jeomanyetik gözlemevi için 17 kaynaklı referans konumu eklendi.
+- Referans konumları canlı dalga akışı değildir; yalnızca gerçek ve güncel paket geldiğinde canlı durum gösterilir.
+- İstasyon kaynakları ve koordinatları: ISTASYON_KAYNAKLARI.md
+- Ayrı harita önizlemesi: /station-preview
+- API anahtarı gerektiren harita katmanı kullanılmaz; harita CARTO/OSM yedekleriyle açılır.

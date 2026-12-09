@@ -1,0 +1,19 @@
+{
+  "name": "marmara-pulse-kandilli-eida",
+  "version": "2.2.4",
+  "private": true,
+  "description": "Marmara Pulse with verified SeedLink handshake state and per-station sample-time latency diagnostics",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test *.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "seisplotjs": "3.2.7",
+    "@xmldom/xmldom": "^0.8.10"
+  }
+}
