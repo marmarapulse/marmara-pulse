@@ -9,6 +9,7 @@ function assessEarlyWarningReadiness({
   seedLink = {},
   stationStates = new Map(),
   archiveFeeds = [],
+  latestCandidate = null,
   requiredStations = REQUIRED_STATIONS
 } = {}) {
   const lastDataAt = Number(seedLink.lastDataAt);
@@ -76,14 +77,18 @@ function assessEarlyWarningReadiness({
       calibratedData: { ready: freshSeedStations.length > 0, status: freshSeedStations.length ? 'ready' : 'blocked' },
       multiStation: { ready: quorumReady, status: quorumReady ? 'ready' : 'blocked' },
       pPhase: {
-        ready: false,
-        status: 'not-implemented',
-        message: 'Doğrulanmış P-fazı seçici henüz devrede değil.'
+        ready: !!(latestCandidate && now - Number(latestCandidate.time) <= 30000 && latestCandidate.pPhaseDetected === true),
+        status: latestCandidate && latestCandidate.pPhaseDetected === true && now - Number(latestCandidate.time) <= 30000 ? 'candidate' : 'waiting',
+        message: latestCandidate && latestCandidate.pPhaseDetected === true
+          ? 'Dikey Z bileşeninde çoklu istasyon P-varış adayı üretildi; uzman doğrulaması henüz yapılmadı.'
+          : 'STA/LTA onset tabanlı P-varış adayı bekleniyor.'
       },
       eventLocation: {
-        ready: false,
-        status: 'blocked',
-        message: 'P-fazı varış zamanları ve doğrulanmış hız modeli olmadan olay konumu hesaplanmaz.'
+        ready: !!(latestCandidate && latestCandidate.location && now - Number(latestCandidate.time) <= 30000),
+        status: latestCandidate && latestCandidate.location && now - Number(latestCandidate.time) <= 30000 ? 'candidate' : 'blocked',
+        message: latestCandidate && latestCandidate.location
+          ? 'Dört veya daha fazla P-varış adayına göre yaklaşık Marmara konumu hesaplandı; hız modeli ve saha doğrulaması bekliyor.'
+          : 'En az dört tutarlı P-varış adayı ve seyahat-zamanı uyumu bekleniyor.'
       },
       publicWarning: {
         ready: false,
