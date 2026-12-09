@@ -158,7 +158,7 @@ class StationEngine {
         staLta: ratio, pgaG, method: 'vertical-Z STA/LTA onset'
       } : null;
       if (pPick) state.lastPPick = pPick;
-      trigger = { stationId, lat: state.station.lat, lon: state.station.lon, time: now, staLta: ratio, pgaG, pPick };
+      trigger = { stationId, lat: state.station.lat, lon: state.station.lon, iznikPriority: state.station.iznikPriority === true, time: now, staLta: ratio, pgaG, pPick };
       this.triggers = this.triggers.filter(x => now - x.time <= this.windowMs);
       this.triggers = this.triggers.filter(x => x.stationId !== stationId);
       this.triggers.push(trigger);
@@ -177,7 +177,7 @@ class StationEngine {
           phasePickMethod: 'vertical-Z STA/LTA onset + multi-station travel-time fit',
           algorithmVersion: 'MARMARA-P-PICK-0.1',
           eventId, stationCount: cluster.length, pPhaseStationCount: phasePicks.length,
-          stationIds: cluster.map(x => x.stationId), phasePicks, location, time: now,
+          stationIds: cluster.map(x => x.stationId), iznikStationIds: cluster.filter(x => x.iznikPriority).map(x => x.stationId), iznikFocusActive: cluster.some(x => x.iznikPriority), phasePicks, location, time: now,
           message: phasePicks.length >= this.quorum
             ? 'Çoklu istasyonda P-fazı ilk-varış adayı bulundu. Faz etiketi ve konum uzman/saha doğrulaması bekliyor.'
             : 'Çoklu istasyon STA/LTA tetik adayı; yeterli P-varış adayı henüz yok.' };
