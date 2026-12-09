@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { SeedLinkMetrics } = require('./seedlink-metrics');
+const { SeedLinkMetrics, latencyClass } = require('./seedlink-metrics');
 
 test('SeedLink gecikme bileşenlerini gerçek örnek bitiş zamanından ayrı hesaplar', () => {
   const metrics = new SeedLinkMetrics();
@@ -40,4 +40,11 @@ test('istasyon ölçüm geçmişi sınırlı tutulur ve ölçüm toplamı korunu
   const snapshot = metrics.snapshot(10);
   assert.equal(snapshot.totalMeasurements, 3);
   assert.equal(snapshot.stationCount, 2);
+});
+
+test('gecikme sınıfları 5 saniyeyi kabul sınırı değil performans hedefi olarak gösterir', () => {
+  assert.equal(latencyClass(1200), 'excellent');
+  assert.equal(latencyClass(7000), 'good');
+  assert.equal(latencyClass(18000), 'delayed');
+  assert.equal(latencyClass(45000), 'very-delayed');
 });
