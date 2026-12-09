@@ -39,11 +39,16 @@ test('kalibrasyon motoru belirsiz/bilinmeyen fiziksel birimleri reddeder',()=>{
   assert.match(validateSupportedResponse(response),/desteklenmeyen fiziksel giriş birimi/);
 });
 
-test('FDSN arşiv kuyruğu kontrollü 5 dakikalık gecikmeyi kabul eder; dış ingest varsayılanı 30 saniyedir',()=>{
+test('gecikmeli SeedLink paketi kabul edilir fakat canlı STA/LTA tetiklerine katılmaz',()=>{
   const e=new StationEngine(), now=Date.now();
   const stale=frame({station:{network:'KO',code:'ARCH',lat:40.2,lon:29.1},timestamp:now-60000});
-  assert.match(e.ingest(stale,now).error,/30 saniyeden eski/);
-  const accepted=e.ingest(stale,now,{maxAgeMs:5*60*1000});
+  const delayed=e.ingest(stale,now,{source:'seedlink'});
+  assert.equal(delayed.error,undefined);
+  assert.equal(delayed.delayed,true);
+  assert.equal(delayed.trigger,null);
+  assert.equal(delayed.candidate,null);
+  assert.equal(e.states.size,0);
+  const accepted=e.ingest(stale,now,{maxAgeMs:5*60*1000,source:'fdsn-archive'});
   assert.equal(accepted.error,undefined);
 });
 test('StationXML velocity response uses first derivative, not second derivative',()=>{

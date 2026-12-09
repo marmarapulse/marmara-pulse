@@ -3,7 +3,8 @@
 const MAX_SAMPLES = 5000;
 const MAX_RATE = 500;
 const MAX_ABS_G = 20;
-const MAX_AGE_MS = 30000;
+const MAX_AGE_MS = 10 * 60 * 1000; // Kabul penceresi: 10 dk; gecikme ayrıca sınıflandırılır.
+const LIVE_ANALYSIS_MAX_AGE_MS = 15000; // 15 sn üzeri SeedLink paketleri STA/LTA canlı tetiklerine girmez.
 const MAX_FUTURE_MS = 5000;
 const MAX_SAMPLE_GAP_MS = 2000;
 const ALLOWED_UNITS = new Set(['g', 'm/s2', 'm/s^2', 'gal', 'cm/s2']);
@@ -28,7 +29,7 @@ function validateWaveform(frame, now = Date.now(), previous = null, options = {}
   const timestamp = Number(frame.timestamp);
   if (!Number.isFinite(timestamp) || timestamp < 1e12) return 'timestamp, ilk örneğin Unix milisaniye zamanı olmalı.';
   if (timestamp > now + MAX_FUTURE_MS) return 'Paket zaman damgası gelecekte.';
-  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? Math.max(MAX_AGE_MS, Math.min(10 * 60 * 1000, options.maxAgeMs)) : MAX_AGE_MS;
+  const maxAgeMs = Number.isFinite(options.maxAgeMs) ? Math.max(1000, Math.min(30 * 60 * 1000, options.maxAgeMs)) : MAX_AGE_MS;
   if (now - timestamp > maxAgeMs) return `Paket zaman damgası ${Math.round(maxAgeMs / 1000)} saniyeden eski.`;
   const duration = frame.samples.length / fs * 1000;
   if (duration > 12000) return 'Paket süresi 12 saniyeyi aşamaz.';
@@ -88,6 +89,12 @@ class StationEngine {
     }
     if (typeof validated === 'string') return { error: validated };
     const { stationId, samplesG, sampleRate, timestamp, endTime } = validated;
+    const dataAgeMs = now - endTime;
+    // Geç ulaşan SeedLink kayıtları kabul edilir ve istemciye gösterilebilir; ancak
+    // geçmişteki dalga enerjisi canlı STA/LTA tetik veya erken uyarı adayı üretemez.
+    if ((options.source || 'unknown') === 'seedlink' && dataAgeMs > LIVE_ANALYSIS_MAX_AGE_MS) {
+      return { packet: validated, delayed: true, dataAgeMs, metrics: { staLta: 0, pgaG: 0 }, trigger: null, candidate: null, continuityReset: false };
+    }
     const state = previous || { buffer: [], lastTriggerAt: 0 };
     state.timestamp = timestamp;
     state.endTime = endTime;
@@ -155,4 +162,4 @@ function haversineKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-module.exports = { validateWaveform, StationEngine, haversineKm };
+module.exports = { validateWaveform, StationEngine, haversineKm, MAX_AGE_MS, LIVE_ANALYSIS_MAX_AGE_MS };
