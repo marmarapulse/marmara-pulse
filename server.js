@@ -799,6 +799,7 @@ const server = http.createServer((req, res) => {
   if (req.url === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); return res.end(); }
   if (req.url === '/sw.js') return sendStatic(req, res, 'sw.js', 'application/javascript; charset=utf-8', { 'Service-Worker-Allowed': '/' });
+  if (req.url === '/lab.html') return sendStatic(req, res, 'lab.html', 'text/html; charset=utf-8');
   const pathname = req.url.split('?')[0];
   // Uzantılı bilinmeyen yollar (örn. /eksik.js) için HTML döndürme; yalnızca uygulama yollarını index.html'e düşür.
   if (pathname !== '/' && /\.[A-Za-z0-9]{1,6}$/.test(pathname) && pathname !== '/index.html') { res.writeHead(404); return res.end(); }
