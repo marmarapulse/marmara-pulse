@@ -114,4 +114,6 @@ function simulateEarthquake(options = {}) {
   };
 }
 
-module.exports = { simulateEarthquake, haversineKm, DEFAULT_STATIONS };
+const SimulationEngine = { simulateEarthquake, haversineKm, DEFAULT_STATIONS };
+if (typeof module !== 'undefined' && module.exports) module.exports = SimulationEngine;
+if (typeof window !== 'undefined') window.MPSimulation = SimulationEngine;
