@@ -1,15 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { validateWaveform, StationEngine, locatePPhase, haversineKm } = require('./station-core');
-function frame(overrides={}) { return { type:'waveform', station:{network:'KO',code:'TEST',lat:40.2,lon:35.1}, samples:Array(100).fill(0.001), sampleRate:100, unit:'m/s2', calibrated:true, responseCorrected:true, timestamp:Date.now(), ...overrides }; }
-test('Türkiye doğu boylamlarındaki istasyonları kabul eder',()=>{ assert.notEqual(typeof validateWaveform(frame()),'string'); });
+function frame(overrides={}) { return { type:'waveform', station:{network:'KO',code:'TEST',lat:40.2,lon:29.1}, samples:Array(100).fill(0.001), sampleRate:100, unit:'m/s2', calibrated:true, responseCorrected:true, timestamp:Date.now(), ...overrides }; }
+test('Marmara poligonu içindeki istasyonları kabul eder',()=>{ assert.notEqual(typeof validateWaveform(frame()),'string'); });
 test('ham MiniSEED counts erken uyarı motoruna kabul edilmez',()=>{ assert.match(validateWaveform(frame({unit:'counts',calibrated:false,responseCorrected:false})),/Fiziksel ivme birimi/); });
 test('StationXML yanıtı düzeltilmemiş veri kabul edilmez',()=>{ assert.match(validateWaveform(frame({responseCorrected:false})),/alet yanıtı düzeltmesi/); });
 test('üç farklı istasyon belleğe ayrı ayrı alınır',()=>{ const e=new StationEngine(); const now=Date.now(); for(let n=0;n<3;n++) e.ingest(frame({station:{network:'KO',code:`S${n}`,lat:40.1+n*.01,lon:27.1+n*.01},timestamp:now-1000+n*10}),now); assert.equal(e.states.size,3); });
 
 test('Kandilli TL ve 6G_2013 ağ adları motor tarafından kabul edilir',()=>{
   for (const network of ['TL','6G_2013']) {
-    const result=validateWaveform(frame({station:{network,code:'TEST',lat:40.2,lon:35.1}}));
+    const result=validateWaveform(frame({station:{network,code:'TEST',lat:40.2,lon:29.1}}));
     assert.notEqual(typeof result,'string',`${network}: ${result}`);
   }
 });
@@ -134,4 +134,25 @@ test('P-varış seyahat zamanı uyumu Marmara için yaklaşık kaynak konumu bul
   assert.ok(Math.abs(result.lat-epicenter.lat)<.15);
   assert.ok(Math.abs(result.lon-epicenter.lon)<.15);
   assert.ok(result.rmsResidualSec<=1.5);
+});
+
+
+test('Marmara dışındaki istasyon dalga paketleri reddedilir',()=>{
+  const outside=frame({station:{network:'KO',code:'OUT',lat:39.9,lon:32.5}});
+  assert.match(validateWaveform(outside),/Marmara çalışma poligonu dışındaki/);
+});
+
+test('İznik odağındaki istasyonlar özel öncelik etiketi alır',()=>{
+  const result=validateWaveform(frame({station:{network:'KO',code:'IZN_TEST',lat:40.43,lon:29.72}}));
+  assert.notEqual(typeof result,'string');
+  assert.equal(result.station.iznikPriority,true);
+  const outsideFocus=validateWaveform(frame({station:{network:'KO',code:'MARMARA',lat:40.8,lon:28.5}}));
+  assert.equal(outsideFocus.station.iznikPriority,false);
+});
+
+test('Marmara dışındaki istasyon verisi motor durumuna eklenmez',()=>{
+  const engine=new StationEngine();
+  const result=engine.ingest(frame({station:{network:'KO',code:'OUT',lat:40.0,lon:32.0}}));
+  assert.match(result.error,/Marmara çalışma poligonu dışındaki/);
+  assert.equal(engine.states.size,0);
 });
