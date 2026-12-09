@@ -29,7 +29,7 @@ test('gecikmeli arşiv verisi düşük gecikmeli erken uyarı kaynağı sayılma
   assert.equal(result.readyForOperationalWarning, false);
 });
 
-test('dört güncel kalibre SeedLink istasyonu bile P-fazı doğrulaması olmadan alarmı açmaz', () => {
+test('15 saniyelik canlılık penceresindeki dört kalibre SeedLink istasyonu bile P-fazı doğrulaması olmadan alarmı açmaz', () => {
   const states = new Map(Array.from({ length: 4 }, (_, i) => [String(i), station('seedlink', 99900)]));
   const result = assessEarlyWarningReadiness({
     now: 100000,
