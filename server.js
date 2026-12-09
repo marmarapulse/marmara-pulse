@@ -770,6 +770,21 @@ const server = http.createServer((req, res) => {
   }
   if (ICONS[req.url]) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); return res.end(ICONS[req.url]); }
   if (req.url === '/manifest.json') { res.writeHead(200, { 'Content-Type': 'application/manifest+json' }); return res.end(MANIFEST); }
+  if (req.method === 'GET' && (req.url === '/catalog' || req.url.startsWith('/catalog?'))) {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const requestedHours = Number(url.searchParams.get('hours') || 24);
+    const hours = Number.isFinite(requestedHours) ? Math.max(1, Math.min(24, requestedHours)) : 24;
+    const cutoff = Date.now() - hours * 3600e3;
+    const records = quakeStore.values()
+      .filter(event => Date.parse(event.time) >= cutoff)
+      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+    return json(res, 200, {
+      ok: true, source: 'AFAD + EMSC event catalog',
+      windowHours: hours, count: records.length,
+      generatedAt: Date.now(), events: records,
+      note: 'Olay kataloğu deprem olay kayıtlarıdır; istasyon dalga biçimi veya erken uyarı sinyali değildir.'
+    });
+  }
   if (req.url === '/history') {
     loadHistory().then(d => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); })
       .catch(err => { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); });
