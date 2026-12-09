@@ -829,6 +829,9 @@ const server = http.createServer((req, res) => {
   if (req.url === '/health') { res.writeHead(200); return res.end('ok'); }
   if (req.url === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); return res.end(); }
+  if (req.url === '/laboratory.html') return sendStatic(req, res, 'laboratory.html', 'text/html; charset=utf-8');
+  if (req.url === '/sensor.html') return sendStatic(req, res, 'sensor.html', 'text/html; charset=utf-8');
+  if (req.url === '/simulation-engine.js') return sendStatic(req, res, 'simulation-engine.js', 'application/javascript; charset=utf-8');
   if (req.url === '/sw.js') return sendStatic(req, res, 'sw.js', 'application/javascript; charset=utf-8', { 'Service-Worker-Allowed': '/' });
   const pathname = req.url.split('?')[0];
   // Uzantılı bilinmeyen yollar (örn. /eksik.js) için HTML döndürme; yalnızca uygulama yollarını index.html'e düşür.
