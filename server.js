@@ -38,6 +38,7 @@ const stationEngine = new StationEngine(); // SeedLink-only state used by early-
 const archiveStationEngine = new StationEngine(); // delayed archive data is isolated from live state
 const externalStationEngine = new StationEngine(); // authenticated external ingest is isolated from SeedLink
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || ''; // Google Cloud Console OAuth Web Client ID
+const SESSION_SECRET = process.env.SESSION_SECRET || ''; // At least 32 random bytes; never commit this secret.
 const AFAD_POLL_MS = 6000;   // AFAD katalog sorgusu (örtüşmesiz, küçük pencere; ilk sorgu hariç)
 const AFAD_FULL_REFRESH_MS = 30 * 60 * 1000; // revizyonları yakalamak için periyodik 24 saatlik tam sorgu
 const AFAD_INCREMENTAL_MS = 90 * 60 * 1000;
@@ -272,6 +273,37 @@ function startEmscRealtime() {
   ws.on('error', error => { emscRealtime.error = `EMSC WebSocket hatası: ${error.message}`; try { ws.terminate(); } catch {} });
 }
 
+function readCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const index = part.indexOf('='); if (index < 1) continue;
+    const key = part.slice(0, index).trim();
+    try { out[key] = decodeURIComponent(part.slice(index + 1).trim()); } catch {}
+  }
+  return out;
+}
+function signUserSession(user) {
+  const payload = Buffer.from(JSON.stringify({ ...user, exp: Date.now() + 7 * 24 * 3600e3 })).toString('base64url');
+  const signature = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return payload + '.' + signature;
+}
+function readUserSession(req) {
+  if (SESSION_SECRET.length < 32) return null;
+  const token = readCookies(req).mp_session || '';
+  const parts = token.split('.'); if (parts.length !== 2) return null;
+  const [payload, signature] = parts;
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest();
+  let supplied; try { supplied = Buffer.from(signature, 'base64url'); } catch { return null; }
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return null;
+  try { const user = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!user.sub || !user.email || !Number.isFinite(user.exp) || user.exp <= Date.now()) return null;
+    return { sub: user.sub, email: user.email, name: user.name, picture: user.picture || '' };
+  } catch { return null; }
+}
+function sessionCookie(req, token, maxAge) {
+  const secure = req.socket.encrypted || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+  return 'mp_session=' + encodeURIComponent(token) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge + (secure ? '; Secure' : '');
+}
 const json = (res, code, data) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
 
 function validFdsnWindow(url) {
@@ -726,23 +758,27 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (req.url === '/config' && req.method === 'GET') return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID });
+  if (req.url === '/config' && req.method === 'GET') return json(res, 200, { googleClientId: GOOGLE_CLIENT_ID, googleSignInEnabled: !!GOOGLE_CLIENT_ID && SESSION_SECRET.length >= 32 });
+  if (req.url === '/auth/me' && req.method === 'GET') { const user = readUserSession(req); return json(res, 200, { authenticated: !!user, user }); }
+  if (req.url === '/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', sessionCookie(req, '', 0)); return json(res, 200, { ok: true }); }
   if (req.url === '/sources' && req.method === 'GET') return json(res, 200, { region: 'Türkiye', bounds: TURKEY, sources: status.sources, emscRealtime: { ...emscRealtime }, note: 'Türkiye geneli olay kataloglarıdır; AFAD son 24 saatte en fazla 1000 kayıt döndürür. Olay kataloğu ham istasyon dalga biçimi değildir.' });
   if (req.url === '/auth/google' && req.method === 'POST') {
     let body = ''; req.on('data', c => { body += c; if (body.length > 12000) req.destroy(); });
     req.on('end', async () => {
       try {
-        if (!GOOGLE_CLIENT_ID) return json(res, 503, { error: 'Google girişi sunucuda etkinleştirilmemiş. GOOGLE_CLIENT_ID ortam değişkenini tanımlayın.' });
+        if (!GOOGLE_CLIENT_ID) return json(res, 503, { error: 'Google girişi için GOOGLE_CLIENT_ID eksik.' });
+        if (SESSION_SECRET.length < 32) return json(res, 503, { error: 'Google girişi için en az 32 karakterlik SESSION_SECRET eksik.' });
         const { credential } = JSON.parse(body || '{}');
         if (typeof credential !== 'string' || credential.length > 10000) return json(res, 400, { error: 'Geçersiz Google kimlik bilgisi.' });
         const verify = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential), { signal: AbortSignal.timeout(8000) });
         if (!verify.ok) return json(res, 401, { error: 'Google kimlik doğrulaması başarısız.' });
         const p = await verify.json();
         if (p.aud !== GOOGLE_CLIENT_ID || p.email_verified !== 'true' || !p.sub || !p.email) return json(res, 401, { error: 'Google hesabı doğrulanamadı veya e-posta doğrulanmamış.' });
-        return json(res, 200, { user: { name: p.name || p.given_name || p.email.split('@')[0], email: p.email, picture: p.picture || '', sub: p.sub } });
+        const user = { sub: p.sub, name: p.name || p.given_name || p.email.split('@')[0], email: p.email, picture: p.picture || '' };
+        res.setHeader('Set-Cookie', sessionCookie(req, signUserSession(user), 7 * 24 * 3600));
+        return json(res, 200, { authenticated: true, user });
       } catch { return json(res, 400, { error: 'Google giriş isteği işlenemedi.' }); }
-    });
-    return;
+    }); return;
   }
   if (req.url === '/stream' || req.url.startsWith('/stream?')) {
     if (clients.size >= SSE_MAX_CLIENTS) { res.writeHead(503, { 'Retry-After': '5' }); return res.end(); }
