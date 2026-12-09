@@ -129,6 +129,13 @@
  </article>
 </section>
 
+
+<section class="panel" id="referenceInventory" style="margin-top:14px">
+ <div class="panel-head"><div><div class="panel-kicker">İstasyon envanteri</div><h3>Marmara referans istasyon konumları</h3><p>Bu kayıtlar konum referansıdır; canlı bağlantı veya ölçüm anlamına gelmez.</p></div><span class="tag warn">REFERANS · CANLI DEĞİL</span></div>
+ <div class="note info">Bunlar canlı akış kaydı değildir. Canlılık yalnızca doğrulanmış, güncel dalga paketiyle gösterilir. IZN jeomanyetik gözlemevidir; sismometre değildir.</div>
+ <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>Kod</th><th>İstasyon / Konum</th><th>Enlem</th><th>Boylam</th><th>Tür</th><th>Durum</th></tr></thead><tbody id="referenceStationRows"></tbody></table></div>
+</section>
+
 <footer class="footer">Marmara Pulse deneysel deprem gözlem ve analiz platformudur; resmî erken uyarı sistemi değildir ve deprem tahmini yapmaz. Acil durumlarda AFAD ve yetkili kurumların açıklamalarını esas alın. Gecikme sınıfları gerçek örnek zamanından hesaplanır. 5 saniye hedefi veri kabul sınırı değildir.</footer>
 </main>
 <script>
@@ -136,6 +143,30 @@
 'use strict';
 var $=function(id){return document.getElementById(id)};
 var state={health:null,warning:null,sources:null,quakes:[],busy:false,lastOk:0};
+var referenceStations=[
+ {code:'ADVT',name:'Abdülvahap, İznik',lat:40.4332,lon:29.7383,network:'KO',recordType:'reference'},
+ {code:'YLV',name:'Yeniköy, Orhangazi',lat:40.5658,lon:29.3708,network:'KO',recordType:'reference'},
+ {code:'YLVH',name:'Çiftlikköy, Yalova',lat:40.6953,lon:29.3703,network:'KO',recordType:'reference'},
+ {code:'YKBL',name:'Yakuplu, Beylikdüzü',lat:40.9908,lon:28.6678,network:'KO',recordType:'reference'},
+ {code:'BOZB',name:'Bozburun',lat:40.5346,lon:28.7823,network:'GONAF',recordType:'reference'},
+ {code:'BUAD',name:'Büyükada',lat:40.8401,lon:29.1232,network:'GONAF',recordType:'reference'},
+ {code:'KRTK',name:'Kurtköy',lat:40.5904,lon:29.2092,network:'GONAF',recordType:'reference'},
+ {code:'SIVR',name:'Esenköy',lat:40.5962,lon:28.9221,network:'GONAF',recordType:'reference'},
+ {code:'TESV',name:'Teşvikiye',lat:40.6353,lon:29.0819,network:'GONAF',recordType:'reference'},
+ {code:'TUZL',name:'İçmeler, Tuzla',lat:40.8151,lon:29.2744,network:'GONAF',recordType:'reference'},
+ {code:'SIVA',name:'Sivriada',lat:40.8768,lon:28.9722,network:'GONAF',recordType:'reference'},
+ {code:'3429',name:'Silivri',lat:41.0849,lon:28.2596,network:'AFAD',recordType:'reference'},
+ {code:'5906',name:'Marmaraereğlisi',lat:40.9734,lon:27.9316,network:'AFAD',recordType:'reference'},
+ {code:'3428',name:'Avcılar',lat:40.9846,lon:28.7296,network:'AFAD',recordType:'reference'},
+ {code:'3415',name:'Küçükçekmece',lat:41.0273,lon:28.7585,network:'AFAD',recordType:'reference'},
+ {code:'5917',name:'Çerkezköy',lat:41.2706,lon:28.0054,network:'AFAD',recordType:'reference'},
+ {code:'IZN',name:'İznik Manyetik Gözlemevi',lat:40.4980,lon:29.7250,network:'MAG',recordType:'reference',kind:'Jeomanyetik'}
+];
+var inventoryBody=$('referenceStationRows');
+if(inventoryBody) inventoryBody.innerHTML=referenceStations.map(function(x){
+ return '<tr><td class="mono station-name">'+esc(x.code)+'</td><td>'+esc(x.name)+'</td><td class="mono">'+x.lat.toFixed(4)+'</td><td class="mono">'+x.lon.toFixed(4)+'</td><td>'+esc(x.kind||x.network)+'</td><td><span class="tag warn">REFERANS · CANLI DEĞİL</span></td></tr>';
+}).join('');
+
 var stageLabels={liveSource:'Canlı SeedLink kaynağı',calibratedData:'Kalibre edilmiş dalga verisi',multiStation:'Çoklu istasyon eşiği',pPhase:'P-dalgası seçimi',eventLocation:'Olay konumu',publicWarning:'Halka açık uyarı'};
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function set(id,v){if($(id))$(id).textContent=v==null?'—':String(v)}
