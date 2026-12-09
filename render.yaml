@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: marmara-pulse-1
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install
+    startCommand: npm start
+    branch: main
+    autoDeployTrigger: checksPass
