@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateWaveform, StationEngine } = require('./station-core');
+const { validateWaveform, StationEngine, locatePPhase, haversineKm } = require('./station-core');
 function frame(overrides={}) { return { type:'waveform', station:{network:'KO',code:'TEST',lat:40.2,lon:35.1}, samples:Array(100).fill(0.001), sampleRate:100, unit:'m/s2', calibrated:true, responseCorrected:true, timestamp:Date.now(), ...overrides }; }
 test('Türkiye doğu boylamlarındaki istasyonları kabul eder',()=>{ assert.notEqual(typeof validateWaveform(frame()),'string'); });
 test('ham MiniSEED counts erken uyarı motoruna kabul edilmez',()=>{ assert.match(validateWaveform(frame({unit:'counts',calibrated:false,responseCorrected:false})),/Fiziksel ivme birimi/); });
@@ -101,4 +101,37 @@ test('station state stores the actual timestamp of the last waveform sample', ()
   const result = engine.ingest(frame, now);
   assert.equal(result.error, undefined);
   assert.equal(engine.states.get('KO.TIME').lastSampleAt, frame.timestamp + 950);
+});
+
+
+test('dört canlı istasyonda dikey bileşen P-varış adayları üretilir',()=>{
+  const e=new StationEngine({quorum:3}), now=Date.now();
+  for(let n=0;n<3;n++){
+    const station={network:'KO',code:`P${n}`,lat:40.6+n*.08,lon:28.7+n*.09};
+    for(let i=0;i<5;i++){
+      const baseline=frame({station,timestamp:now-6000+i*1000,sampleRate:100,unit:'g',samples:Array(100).fill(.001)});
+      assert.equal(e.ingest(baseline,now,{source:'seedlink'}).error,undefined);
+    }
+    const onset=frame({station,timestamp:now-500,sampleRate:100,unit:'g',samples:Array(50).fill(.02)});
+    const result=e.ingest(onset,now,{source:'seedlink'});
+    assert.equal(result.error,undefined);
+    assert.ok(result.trigger && result.trigger.pPick,'expected a vertical-component onset pick');
+  }
+  assert.equal(e.latestCandidate.pPhaseDetected,true);
+  assert.equal(e.latestCandidate.pPhaseValidated,false);
+  assert.equal(e.latestCandidate.pPhaseStationCount,3);
+});
+
+test('P-varış seyahat zamanı uyumu Marmara için yaklaşık kaynak konumu bulur',()=>{
+  const origin=Date.now()-10000, epicenter={lat:40.72,lon:29.05};
+  const stations=[
+    {lat:40.55,lon:28.2},{lat:40.95,lon:28.4},
+    {lat:40.45,lon:29.6},{lat:41.1,lon:29.5}
+  ];
+  const picks=stations.map((s,i)=>({stationId:`KO.LOC${i}`,...s,time:origin+haversineKm(epicenter.lat,epicenter.lon,s.lat,s.lon)/6*1000}));
+  const result=locatePPhase(picks);
+  assert.ok(result,'expected a travel-time-consistent location');
+  assert.ok(Math.abs(result.lat-epicenter.lat)<.15);
+  assert.ok(Math.abs(result.lon-epicenter.lon)<.15);
+  assert.ok(result.rmsResidualSec<=1.5);
 });
