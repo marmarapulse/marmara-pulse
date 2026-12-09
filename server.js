@@ -770,6 +770,24 @@ const server = http.createServer((req, res) => {
   }
   if (ICONS[req.url]) { res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); return res.end(ICONS[req.url]); }
   if (req.url === '/manifest.json') { res.writeHead(200, { 'Content-Type': 'application/manifest+json' }); return res.end(MANIFEST); }
+  // Live operational catalog: the /history endpoint below is a historical M6+ archive since 1999, not the current earthquake feed.
+  if (req.method === 'GET' && req.url.startsWith('/catalog')) {
+    const now = Date.now();
+    const u = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const hours = Math.max(1, Math.min(24, Number(u.searchParams.get('hours')) || 24));
+    const minMag = Math.max(0, Math.min(9, Number(u.searchParams.get('minmag')) || 0));
+    const cutoff = now - hours * 3600 * 1000;
+    const events = quakeStore.values().filter(q => {
+      const t = Date.parse(q.time);
+      return Number.isFinite(t) && t >= cutoff && t <= now + 5 * 60 * 1000
+        && q.lat >= TURKEY.minLat && q.lat <= TURKEY.maxLat
+        && q.lon >= TURKEY.minLon && q.lon <= TURKEY.maxLon
+        && Number(q.mag) >= minMag;
+    }).sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ok: true, region: 'Türkiye', windowHours: hours, count: events.length, updatedAt: new Date(now).toISOString(), events }));
+    return;
+  }
   if (req.url === '/history') {
     loadHistory().then(d => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(d)); })
       .catch(err => { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: err.message })); });
